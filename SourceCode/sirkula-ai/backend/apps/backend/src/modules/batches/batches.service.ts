@@ -39,6 +39,20 @@ export class BatchesService {
     private readonly wsGateway: SirkulaWebsocketGateway
   ) {}
 
+  async reviewPhoto(id: string, owner: string) {
+    if (!UUID_REGEX.test(id)) throw new NotFoundException('Batch tidak ditemukan.');
+    const { rows } = await this.pool.query(
+      "SELECT image_url, vision_raw_json->'photo_review' AS review FROM food_batches WHERE id=$1 AND donor_id=$2", [id, owner]);
+    const row = rows[0];
+    if (!row?.image_url?.startsWith('data:image/')) throw new NotFoundException('Foto asli tidak tersedia.');
+    if (row.review) return row.review;
+    const review = await this.visionAiService.analyzeFoodImage(row.image_url);
+    await this.pool.query(
+      "UPDATE food_batches SET vision_raw_json=jsonb_set(vision_raw_json,'{photo_review}',$3::jsonb) WHERE id=$1 AND donor_id=$2 AND image_url=$4",
+      [id, owner, JSON.stringify(review), row.image_url]);
+    return review;
+  }
+
   async analyzeAndCreateBatch(
     donorId: string,
     dto: CreateBatchDto,
@@ -58,10 +72,8 @@ export class BatchesService {
       this.weatherService.getWeatherData(lat, lng),
     ]);
 
-    const visionData =
-      visionResult.status === 'fulfilled'
-        ? visionResult.value
-        : (await this.visionAiService.analyzeFoodImage());
+    if (visionResult.status === "rejected") throw visionResult.reason;
+    const visionData = visionResult.value;
 
     const weatherData =
       weatherResult.status === 'fulfilled'
@@ -268,6 +280,7 @@ export class BatchesService {
         a.name AS donor_name,
         b.image_url,
         b.batch_summary,
+        b.vision_raw_json->'photo_review' AS photo_review,
         b.highest_risk_category,
         b.total_portions,
         b.total_weight_kg,
@@ -363,6 +376,7 @@ export class BatchesService {
         a.name AS donor_name,
         b.image_url,
         b.batch_summary,
+        b.vision_raw_json->'photo_review' AS photo_review,
         b.highest_risk_category,
         b.total_portions,
         b.total_weight_kg,
@@ -458,6 +472,7 @@ export class BatchesService {
       donor_name: batch.donor_name,
       image_url: batch.image_url,
       batch_summary: batch.batch_summary,
+      photo_review: batch.photo_review,
       highest_risk_category: batch.highest_risk_category,
       total_portions: batch.total_portions,
       total_weight_kg: batch.total_weight_kg,

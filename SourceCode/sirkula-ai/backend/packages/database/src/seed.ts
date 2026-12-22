@@ -240,6 +240,9 @@ export async function runSeeder() {
           actor.priority_score,
         ]
       );
+      if (actor.role !== 'SIMULATOR_ADMIN' && actor.role !== 'ESG_AUDITOR') {
+        await client.query("UPDATE actors SET password_hash=crypt($1, gen_salt('bf', 12)) WHERE id=$2 AND password_hash IS NULL", ['demo123', actor.id]);
+      }
     }
 
     console.log('[db:seed] All 11 actors successfully seeded.');

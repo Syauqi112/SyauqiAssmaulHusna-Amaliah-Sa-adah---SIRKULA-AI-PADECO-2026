@@ -31,6 +31,12 @@ import { Roles } from '../../common/decorators/roles.decorator.js';
 export class BatchesController {
   constructor(private readonly batchesService: BatchesService) {}
 
+  @Post(':id/review-photo')
+  @Roles(ActorRole.DONOR)
+  reviewPhoto(@Param('id') id: string, @Req() req: Request) {
+    return this.batchesService.reviewPhoto(id, req.actor!.id);
+  }
+
   @Post('analyze-and-create')
   @Roles(ActorRole.DONOR)
   @ApiOperation({ summary: 'Ingesti makanan: AI Vision analysis + kalkulasi Bio-thermal Q10 + registrasi batch' })

@@ -1,6 +1,7 @@
-const WS_URL = (typeof window !== "undefined" && window.location?.hostname)
+import { demoMode } from "./api.js";
+const WS_URL = globalThis.window?.__SIRKULA_ENV__?.API_BASE_URL || ((typeof window !== "undefined" && window.location?.hostname)
   ? `${window.location.protocol}//${window.location.hostname}:4000`
-  : "http://localhost:4000";
+  : "http://localhost:4000");
 
 let socket = null;
 let isConnected = false;
@@ -10,6 +11,7 @@ export function isSocketConnected() {
 }
 
 export function initSocket(token, role) {
+  if (demoMode) return;
   if (socket) {
     socket.disconnect();
     socket = null;

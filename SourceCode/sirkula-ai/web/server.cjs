@@ -87,6 +87,7 @@ http.createServer((request, response) => {
       MAP_API_KEY: env.MAP_API_KEY || "",
       MAPBOX_TOKEN: env.MAPBOX_TOKEN || env.MAP_API_KEY || "",
       MAPTILER_KEY: env.MAPTILER_KEY || env.MAP_API_KEY || "",
+      DEMO_MODE: Boolean(env.RAILWAY_PROJECT_ID && !env.API_BASE_URL),
       API_BASE_URL: env.API_BASE_URL || ""
     };
     const body = `window.__SIRKULA_ENV__ = ${JSON.stringify(publicEnv)};`;

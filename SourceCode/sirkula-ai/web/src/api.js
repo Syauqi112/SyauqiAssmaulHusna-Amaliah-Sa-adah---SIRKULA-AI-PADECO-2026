@@ -1,3 +1,4 @@
+export const demoMode = globalThis.window?.__SIRKULA_ENV__?.DEMO_MODE === true;
 const API_BASE = (typeof window !== "undefined" && window.__SIRKULA_ENV__?.API_BASE_URL)
   ? window.__SIRKULA_ENV__.API_BASE_URL
   : (typeof window !== "undefined" && window.location?.hostname)
@@ -40,6 +41,7 @@ export function getApiSession() {
 }
 
 async function request(path, options = {}) {
+  if (demoMode) throw new Error("Mode demo lokal");
   const url = `${API_BASE}${path}`;
   const headers = { ...(options.headers || {}) };
 
@@ -77,6 +79,7 @@ export const api = {
     return request("/api/v1/auth/actors");
   },
   async checkHealth() {
+    if (demoMode) return false;
     try {
       const res = await fetch(`${API_BASE}/api/v1/auth/actors`, { method: "HEAD", signal: AbortSignal.timeout(3000) });
       return res.ok;
@@ -122,6 +125,9 @@ export const api = {
   },
   async getBatchById(id) {
     return request(`/api/v1/batches/${encodeURIComponent(id)}`);
+  },
+  async reviewPhoto(id) {
+    return request("/api/v1/batches/" + encodeURIComponent(id) + "/review-photo", { method: "POST" });
   },
   async createBatch(formData) {
     return request("/api/v1/batches/analyze-and-create", {

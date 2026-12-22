@@ -1,5 +1,5 @@
 import fs from 'fs';
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, ServiceUnavailableException } from '@nestjs/common';
 import { GoogleGenAI, Type } from '@google/genai';
 import {
   FoodRiskCategory,
@@ -8,40 +8,8 @@ import {
 } from '@sirkula/shared-types';
 import { getEnv } from '../../config/env.js';
 
-export const DETERMINISTIC_FALLBACK_VISION: VisionAnalysisResponse = {
-  items: [
-    {
-      menu_name: 'Gulai Cincang Daging Sapi & Nasi Putih',
-      category: FoodRiskCategory.WET_COCONUT_MILK,
-      estimated_portions: 35,
-      estimated_weight_kg: 8.5,
-      contains_coconut_milk: true,
-      animal_feed_suitable: true,
-      ai_confidence_score: 0.94,
-    },
-    {
-      menu_name: 'Ayam Goreng Lengkuas & Sambal',
-      category: FoodRiskCategory.DRY_FRIED,
-      estimated_portions: 25,
-      estimated_weight_kg: 4.5,
-      contains_coconut_milk: false,
-      animal_feed_suitable: true,
-      ai_confidence_score: 0.91,
-    },
-  ],
-  batch_summary: 'Prasmanan Gulai Cincang Sapi, Nasi Putih & Ayam Goreng',
-  recommended_container: '2 Box Kontainer Makanan Standar (40L)',
-  highest_risk_category: FoodRiskCategory.WET_COCONUT_MILK,
-  total_portions: 60,
-  total_weight_kg: 13.0,
-};
-
 const VALID_RISK_CATEGORIES = new Set<string>(Object.values(FoodRiskCategory));
-const GEMINI_FALLBACK_MODELS = [
-  'gemini-3.5-flash-lite',
-  'gemini-3.6-flash',
-  'gemini-3.5-flash',
-];
+const GEMINI_FALLBACK_MODELS = ['gemini-3.5-flash-lite', 'gemini-3.1-flash-lite', 'gemini-3.5-flash'];
 
 function isPlaceholderKey(key?: string): boolean {
   const trimmed = key?.trim();
@@ -91,9 +59,9 @@ export class VisionAiService {
 
     if (!imageBase64 || (!geminiKey && !openAiKey)) {
       this.logger.warn(
-        `Skipping AI Vision: hasImage=${Boolean(imageBase64)}, hasKey=${Boolean(geminiKey || openAiKey)}. Returning fallback.`
+        `Skipping AI Vision: hasImage=${Boolean(imageBase64)}, hasKey=${Boolean(geminiKey || openAiKey)}. No result.`
       );
-      return DETERMINISTIC_FALLBACK_VISION;
+      throw new ServiceUnavailableException('Foto belum berhasil dianalisis. Coba lagi dengan foto makanan yang jelas.');
     }
 
     // 1. OpenAI-Compatible Custom Endpoint (only when explicitly configured with non-Google key)
@@ -109,8 +77,8 @@ export class VisionAiService {
       } catch (err: any) {
         this.logger.warn(`OpenAI-compatible Vision failed (${err.message}).`);
         if (!geminiKey) {
-          this.logger.warn('No Gemini fallback key configured. Using deterministic fallback.');
-          return DETERMINISTIC_FALLBACK_VISION;
+          this.logger.warn('No Gemini fallback key configured. Analysis unavailable.');
+          throw new ServiceUnavailableException('Foto belum berhasil dianalisis. Coba lagi dengan foto makanan yang jelas.');
         }
         this.logger.log('Falling back to direct Google Gemini SDK...');
       }
@@ -121,12 +89,12 @@ export class VisionAiService {
       try {
         return await this.callGeminiVision(geminiKey, env.GEMINI_MODEL, env.AI_MODEL, imageBase64, mimeType);
       } catch (err: any) {
-        this.logger.warn(`Gemini Vision error (${err.message}). Using deterministic fallback.`);
-        return DETERMINISTIC_FALLBACK_VISION;
+        this.logger.warn(`Gemini Vision error. Analysis unavailable.`);
+        throw new ServiceUnavailableException('Foto belum berhasil dianalisis. Coba lagi dengan foto makanan yang jelas.');
       }
     }
 
-    return DETERMINISTIC_FALLBACK_VISION;
+    throw new ServiceUnavailableException('Foto belum berhasil dianalisis. Coba lagi dengan foto makanan yang jelas.');
   }
 
   private async callGeminiVision(
@@ -136,13 +104,13 @@ export class VisionAiService {
     imageBase64: string,
     fallbackMimeType?: string
   ): Promise<VisionAnalysisResponse> {
-    const ai = new GoogleGenAI({ apiKey });
+    const ai = new GoogleGenAI({ apiKey, httpOptions: { timeout: 18000 } });
     const { mimeType, data } = extractImagePayload(imageBase64, fallbackMimeType);
 
     const prompt = `
 Analisis gambar makanan atau camilan/hidangan dari Indonesia ini untuk triase keamanan pangan mikrobiologis SIRKULA-AI.
 Identifikasi makanan yang terlihat secara akurat dalam Bahasa Indonesia (contoh: "Tempe Goreng", "Nasi Kotak Ayam Bakar", "Gulai Cincang Sapi", "Roti Manis", "Gorengan Bakwan & Tahu").
-Jangan mengarang makanan yang tidak terlihat di gambar.
+Jangan mengarang makanan yang tidak terlihat di gambar. Jika tidak ada makanan, kembalikan items kosong. ai_confidence_score antara 0 dan 1. batch_summary maksimal 180 karakter. Jangan menyatakan makanan aman dikonsumsi.
 Klasifikasikan setiap item ke salah satu kategori risiko mikrobiologis:
 - WET_COCONUT_MILK (makanan bersantan/berkuah santan seperti gulai, opor, rendang basah, lodeh)
 - WET_NON_COCONUT (sop, soto bening, capcay, tumisan berkuah tanpa santan)
@@ -264,10 +232,10 @@ Tentukan juga apakah makanan cocok untuk pakan ternak (maggot BSF / ikan / ungga
           return validated.data;
         }
 
-        return this.adaptPartialVisionData(parsed);
+        throw new Error('Invalid Gemini response');
       } catch (err: any) {
         lastError = err instanceof Error ? err : new Error(String(err));
-        this.logger.warn(`Gemini model ${model} failed: ${lastError.message.slice(0, 200)}`);
+        this.logger.warn(`Gemini model ${model} failed: ${err?.status || "invalid result"}`);
       }
     }
 

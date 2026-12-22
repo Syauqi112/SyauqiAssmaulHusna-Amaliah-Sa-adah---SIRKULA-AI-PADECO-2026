@@ -295,3 +295,5 @@ DROP TRIGGER IF EXISTS set_rescue_claims_updated_at ON rescue_claims;
 CREATE TRIGGER set_rescue_claims_updated_at
 BEFORE UPDATE ON rescue_claims
 FOR EACH ROW EXECUTE FUNCTION trigger_set_updated_at();
+
+ALTER TABLE actors ADD COLUMN IF NOT EXISTS password_hash TEXT;

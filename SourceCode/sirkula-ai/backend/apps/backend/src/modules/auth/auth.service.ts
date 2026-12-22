@@ -1,4 +1,4 @@
-import { Injectable, Inject, NotFoundException, ConflictException } from '@nestjs/common';
+import { BadRequestException, UnauthorizedException, Injectable, Inject, NotFoundException, ConflictException } from '@nestjs/common';
 import pg from 'pg';
 import { PG_POOL } from '../../database/database.module.js';
 import { signJwt } from '../../common/auth/jwt.util.js';
@@ -26,11 +26,7 @@ export class AuthService {
         id,
         name,
         role,
-        email,
-        phone_whatsapp,
-        ST_AsGeoJSON(location)::json AS location,
-        address_full,
-        handover_point_notes,
+
         daily_capacity_kg,
         priority_score,
         is_verified,
@@ -48,6 +44,7 @@ export class AuthService {
   }
 
   async loginActor(identifier: string, _password?: string) {
+    if (typeof _password !== "string" || !_password || Buffer.byteLength(_password)>72) throw new UnauthorizedException("Email atau password salah.");
     const trimmed = identifier.trim().toLowerCase();
     const query = `
       SELECT
@@ -65,13 +62,13 @@ export class AuthService {
         is_verified,
         is_active
       FROM actors
-      WHERE LOWER(email) = $1 OR phone_whatsapp = $2 OR id = $3
+      WHERE (LOWER(email) = $1 OR phone_whatsapp = $2 OR id = $3) AND is_active AND password_hash = crypt($4, password_hash)
       LIMIT 1;
     `;
     const targetUuid = UUID_REGEX.test(identifier.trim()) ? identifier.trim() : '00000000-0000-0000-0000-000000000000';
-    const result = await this.pool.query(query, [trimmed, identifier.trim(), targetUuid]);
+    const result = await this.pool.query(query, [trimmed, identifier.trim(), targetUuid, _password]);
     if (result.rowCount === 0) {
-      throw new NotFoundException(`Akun dengan email/nomor '${identifier}' tidak ditemukan di sistem.`);
+      throw new UnauthorizedException("Email atau password salah.");
     }
 
     const actor = result.rows[0];
@@ -131,6 +128,7 @@ export class AuthService {
   }
 
   async registerActor(data: {
+    password: string;
     id?: string;
     name: string;
     role: string;
@@ -147,37 +145,23 @@ export class AuthService {
     const address = data.address_full || 'Kota Bandung, Jawa Barat';
     const notes = data.handover_point_notes || 'Pintu utama / Posko';
     const capacity = Number(data.daily_capacity_kg ?? 50.0);
-    const explicitId = data.id && UUID_REGEX.test(data.id) ? data.id : null;
+    if (!['DONOR','TIER_1_HUB','TIER_2_FARMER','TIER_3_COMPOST'].includes(data.role)) throw new BadRequestException('Peran tidak tersedia.');
+    if (typeof data.password !== 'string' || data.password.length < 6 || Buffer.byteLength(data.password)>72) throw new BadRequestException('Password minimal 6 karakter dan maksimal 72 byte.');
+    data.email = data.email.trim().toLowerCase();
 
-    const query = explicitId
-      ? `
-        INSERT INTO actors (
-          id, name, role, phone_whatsapp, email,
-          location, address_full, handover_point_notes, daily_capacity_kg, is_verified, is_active
-        ) VALUES (
-          $1, $2, $3, $4, $5,
-          ST_SetSRID(ST_MakePoint($6, $7), 4326)::geography,
-          $8, $9, $10, TRUE, TRUE
-        )
-        RETURNING id, name, role, email, phone_whatsapp, address_full, handover_point_notes,
-          ST_Y(location::geometry) AS latitude, ST_X(location::geometry) AS longitude, is_verified;
-      `
-      : `
-        INSERT INTO actors (
+    const query = `INSERT INTO actors (
           name, role, phone_whatsapp, email,
-          location, address_full, handover_point_notes, daily_capacity_kg, is_verified, is_active
+          location, address_full, handover_point_notes, daily_capacity_kg, is_verified, is_active, password_hash
         ) VALUES (
           $1, $2, $3, $4,
           ST_SetSRID(ST_MakePoint($5, $6), 4326)::geography,
-          $7, $8, $9, TRUE, TRUE
+          $7, $8, $9, TRUE, TRUE, crypt($10, gen_salt('bf', 12))
         )
         RETURNING id, name, role, email, phone_whatsapp, address_full, handover_point_notes,
           ST_Y(location::geometry) AS latitude, ST_X(location::geometry) AS longitude, is_verified;
       `;
 
-    const params = explicitId
-      ? [explicitId, data.name, data.role, data.phone_whatsapp, data.email, lng, lat, address, notes, capacity]
-      : [data.name, data.role, data.phone_whatsapp, data.email, lng, lat, address, notes, capacity];
+    const params = [data.name, data.role, data.phone_whatsapp, data.email, lng, lat, address, notes, capacity, data.password];
 
     try {
       const result = await this.pool.query(query, params);

@@ -1,3 +1,4 @@
+import { demoMode } from "./api.js";
 import { CATEGORY_OPTIONS, FOOD_CATEGORY_OPTIONS, FOOD_RISK_CATEGORIES, ROLES } from "./data.js";
 import { getCurrentActor, UUID_ALIAS_MAP } from "./store.js";
 import { routeHref } from "./router.js";
@@ -185,8 +186,8 @@ function authPage(routeName, state) {
     return "<main id='main' class='auth-page'><div class='auth-brand'>" + brand(false) + "</div><section class='auth-card'><span class='section-index'>PILIH RUANG KERJA</span><h1>Halo, " + esc(actor.name) + ".</h1><p>Akun Anda memiliki akses ke peran berikut.</p><div class='role-choice-list'>" + options + "</div><a class='text-link' href='/profile'>Kelola profil " + icon("arrow", 15) + "</a></section></main>";
   }
   const isRegister = routeName === "/register";
-  return "<main id='main' class='auth-page'><div class='auth-brand'>" + brand(false) + "<a class='text-link' href='/'>Kembali ke beranda " + icon("arrow", 15) + "</a></div><div class='auth-layout'><section class='auth-intro'>" + photo("hub", "Relawan komunitas menata makanan yang akan disalurkan") + "<span class='eyebrow eyebrow--pill'>SELAMATKAN PANGAN, SEBARKAN KEBAIKAN</span><h1>" + (isRegister ? "Bergabung dalam Gerakan." : "Selamat Datang Kembali.") + "</h1><p>" + (isRegister ? "Daftarkan usaha katering, restoran, simpul warga, atau peternak Anda untuk menyelamatkan pangan bersama SIRKULA-AI." : "Masuk dengan akun terdaftar Anda untuk mengelola batch dan aksi penyelamatan pangan.") + "</p></section><section class='auth-card'><span class='section-index'>" + (isRegister ? "PENDAFTARAN AKUN" : "AUTENTIKASI AKUN") + "</span><h2>" + (isRegister ? "Daftar Akun Baru" : "Masuk ke SIRKULA-AI") + "</h2><p class='muted'>" + (isRegister ? "Lengkapi data untuk mendaftar ke ekosistem." : "Gunakan email dan password terdaftar Anda.") + "</p>" +
-    (isRegister ? registerForm() : "<form data-form='login' novalidate><label>Email Terdaftar<input name='email' type='email' autocomplete='username' required placeholder='contoh: catering@sabuga.itb.ac.id'></label><label>Password<span class='password-wrap'><input name='password' type='password' autocomplete='current-password' required minlength='6' placeholder='Masukkan password (demo: demo123 atau Sirkula2026!)'><button type='button' class='icon-button' data-action='toggle-password' aria-label='Tampilkan password'>" + icon("eye", 17) + "</button></span></label><div class='form-row form-row--between'><label class='check-label'><input type='checkbox' name='remember' value='yes'> Ingat email di perangkat ini</label><a href='/#faq'>Bantuan masuk</a></div><p class='form-error' data-form-error hidden></p><button class='button button--primary button--full' type='submit'>Masuk ke Sistem " + icon("arrow") + "</button></form>") +
+  return "<main id='main' class='auth-page'><div class='auth-brand'>" + brand(false) + "<a class='text-link' href='/'>Kembali ke beranda " + icon("arrow", 15) + "</a></div><div class='auth-layout'><section class='auth-intro'>" + photo("hub", "Relawan komunitas menata makanan yang akan disalurkan") + "<span class='eyebrow eyebrow--pill'>SELAMATKAN PANGAN, SEBARKAN KEBAIKAN</span><h1>" + (isRegister ? "Bergabung dalam Gerakan." : "Selamat Datang Kembali.") + "</h1><p>" + (isRegister ? "Daftarkan usaha katering, restoran, simpul warga, atau peternak Anda untuk menyelamatkan pangan bersama SIRKULA-AI." : "Masuk dengan akun terdaftar Anda untuk mengelola batch dan aksi penyelamatan pangan.") + "</p></section><section class='auth-card'><span class='section-index'>" + (isRegister ? "PENDAFTARAN AKUN" : "AUTENTIKASI AKUN") + "</span><h2>" + (isRegister ? "Daftar Akun Baru" : "Masuk ke SIRKULA-AI") + "</h2><p class='muted'>" + (demoMode ? (isRegister ? "Demo lokal. Gunakan data fiktif dan kata sandi khusus demo. Akun hanya tersimpan di browser ini." : "Akun demo: catering@sabuga.itb.ac.id ? Password: demo123<br>Akun yang didaftarkan sendiri hanya tersedia di browser yang sama.") : isRegister ? "Lengkapi data untuk mendaftar ke ekosistem." : "Gunakan akun terdaftar atau coba catering@sabuga.itb.ac.id dengan password demo123.") + "</p>" +
+    (isRegister ? registerForm() : "<form data-form='login' novalidate><label>Email Terdaftar<input name='email' type='email' autocomplete='username' required placeholder='contoh: catering@sabuga.itb.ac.id'></label><label>Password<span class='password-wrap'><input name='password' type='password' autocomplete='current-password' required minlength='6' placeholder='Masukkan password'><button type='button' class='icon-button' data-action='toggle-password' aria-label='Tampilkan password'>" + icon("eye", 17) + "</button></span></label><div class='form-row form-row--between'><label class='check-label'><input type='checkbox' name='remember' value='yes'> Ingat email di perangkat ini</label><a href='/#faq'>Bantuan masuk</a></div><p class='form-error' data-form-error hidden></p><button class='button button--primary button--full' type='submit'>Masuk ke Sistem " + icon("arrow") + "</button></form>") +
     "<p class='auth-switch'>" + (isRegister ? "Sudah memiliki akun terdaftar? <a href='/login'>Masuk ke sini</a>" : "Belum memiliki akun? <a href='/register'>Daftar akun baru di sini</a>") + "</p></section></div><p class='auth-copyright'><small>CopyRight BY Syauqiass · © 2026 SIRKULA-AI</small></p></main>";
 }
 
@@ -506,7 +507,8 @@ function detailPage(route, state, edit) {
     : "<div class='detail-row'><span>Wilayah Radar (Geospatial Obfuscation)</span><strong>" + esc(item.area) + " (Radius ripple: " + esc(item.rippleRadiusM || 1500) + "m)</strong></div>";
 
   const safeWindowRow = "<div class='detail-row'><span>Jendela Aman Konsumsi (Arrhenius Q₁₀)</span><strong>" + bioCountdownBadge(item) + " (Suhu Ambien: " + esc(item.temperatureC) + "°C)</strong></div>";
-  const containerRow = item.recommendedContainer ? "<div class='detail-row'><span>Rekomendasi Wadah Logistik</span><strong style='color:#0b7a6b;'>📦 " + esc(item.recommendedContainer) + "</strong></div>" : "";
+  const review = item.photo_review;
+  const containerRow = !item.needsReview && item.recommendedContainer ? "<div class='detail-row'><span>Rekomendasi Wadah Logistik</span><strong style='color:#0b7a6b;'>📦 " + esc(review?.recommended_container || item.recommendedContainer) + "</strong></div>" : "";
 
   // Dynamic QR Code Display for Claimant (Tier 1 Hub / Tier 2 Farmer / Tier 3 Compost)
   const tokenValue = item.claim?.token || "";
@@ -548,13 +550,18 @@ function detailPage(route, state, edit) {
       "</div>" +
     "</section>" : "";
 
+  const reviewPanel = review
+    ? "<section class='panel'><span class='section-index'>ANALISIS FOTO GEMINI</span><h2>" + esc(review.items.map(i => i.menu_name).join(", ")) + "</h2><p>Perkiraan dari foto: " + esc(review.total_portions) + " porsi, " + esc(review.total_weight_kg) + " kg. Riwayat dan batas waktu batch tetap mengikuti catatan awal.</p></section>"
+    : item.needsReview
+      ? "<section class='panel'><p>Analisis foto sebelumnya gagal. Jumlah dan kategori lama berasal dari data contoh.</p>" + (isOwner ? "<button type='button' class='button button--primary' data-action='review-photo' data-id='" + esc(item.id) + "'>Analisis ulang foto</button>" : "") + "</section>"
+      : "";
   return pageTitle("DETAIL BATCH PENYELAMATAN", item.title, "Rincian batch makanan dengan telemetri degradasi mikrobiologis dan perlindungan hukum.", "") +
-    "<div class='detail-layout'><div class='detail-main'>" + photo(item.scene, item.title, item.photoData) +
+    "<div class='detail-layout'><div class='detail-main'>" + reviewPanel + photo(item.scene, item.title, item.photoData) +
     "<section class='panel detail-info'><div class='panel-heading'><div><span class='section-index'>RINGKASAN MAKANAN</span><h2>" + esc(item.title) + "</h2></div>" + simulationTag("BIO-THERMAL GUARD") + "</div>" +
-    "<p>" + esc(item.description || "Batch penyelamatan pangan teruji melalui AI Vision & Bio-Thermal Arrhenius Q₁₀.") + "</p>" +
+    "<p>" + esc(item.description || "Hasil analisis foto berupa perkiraan. Periksa kondisi makanan secara langsung.") + "</p>" +
     "<div class='detail-rows'>" +
-      "<div class='detail-row'><span>Kategori Risiko</span><strong>" + esc(item.category) + "</strong></div>" +
-      "<div class='detail-row'><span>Kuantitas Makanan</span><strong>" + esc(money(item.portions)) + " porsi · " + esc(money(item.weightKg)) + " kg</strong></div>" +
+      "<div class='detail-row'><span>Kategori Risiko</span><strong>" + esc(review?.highest_risk_category || (item.needsReview ? "Belum diketahui" : item.category)) + "</strong></div>" +
+      (item.needsReview ? "" : "<div class='detail-row'><span>Kuantitas Makanan</span><strong>" + esc(money(review?.total_portions ?? item.portions)) + " porsi · " + esc(money(review?.total_weight_kg ?? item.weightKg)) + " kg</strong></div>") +
       "<div class='detail-row'><span>Donatur Pangan</span><strong>" + esc(item.donor) + "</strong></div>" +
       privacy + safeWindowRow + containerRow +
       "<div class='detail-row'><span>Waktu Penyajian</span><strong>" + esc(dateTime(item.preparedAt)) + "</strong></div>" +

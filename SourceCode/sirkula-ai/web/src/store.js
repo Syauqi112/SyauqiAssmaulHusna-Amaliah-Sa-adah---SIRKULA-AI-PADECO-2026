@@ -1,8 +1,9 @@
-import { ROLES, BATCH_STATES, createInitialState, demoActors } from "./data.js";
-import { api, setApiSession, getApiSession } from "./api.js";
+import { DEMO_PASSWORD, ROLES, BATCH_STATES, createInitialState, demoActors } from "./data.js";
+import { demoMode, api, setApiSession, getApiSession } from "./api.js";
 import { initSocket, isSocketConnected } from "./socket.js";
 
-const STORAGE_KEY = "sirkula.food-rescue.live.v5";
+const liveApi = Boolean(globalThis.window?.__SIRKULA_ENV__?.API_BASE_URL);
+const STORAGE_KEY = liveApi ? "sirkula.server.v1" : "sirkula.food-rescue.live.v5";
 const USERS_STORAGE_KEY = "sirkula.registered_users.v2";
 const QR_TOKENS_STORAGE_KEY = "sirkula.qr_tokens.v1";
 let stateWarning = "";
@@ -86,7 +87,8 @@ export function normalizeBatch(b) {
     id: String(b.id),
     donorId: b.donor_id || b.donorId || "a0000000-0000-0000-0000-000000000001",
     donor: b.donor_name || b.donor || "Sabuga ITB Catering",
-    title: b.batch_summary || b.title || "Paket Makanan Donasi Prasmanan",
+    needsReview: b.batch_summary === "Prasmanan Gulai Cincang Sapi, Nasi Putih & Ayam Goreng" && !b.photo_review,
+    title: b.photo_review?.batch_summary || (b.batch_summary === "Prasmanan Gulai Cincang Sapi, Nasi Putih & Ayam Goreng" ? "Foto belum dianalisis" : b.batch_summary) || b.title || "Paket Makanan Donasi Prasmanan",
     category: b.highest_risk_category || b.category || "MOIST_PROTEIN_CARB",
     portions: Number(b.total_portions ?? b.portions ?? 30),
     weightKg: Number(b.total_weight_kg ?? b.weightKg ?? 7.5),
@@ -160,7 +162,7 @@ function loadInitialState() {
       const raw = localStorage.getItem(STORAGE_KEY);
       if (raw) {
         const parsed = JSON.parse(raw);
-        if (parsed && parsed.version === initial.version && Array.isArray(parsed.batches) && parsed.batches.length > 0) {
+        if (parsed && parsed.version === initial.version && Array.isArray(parsed.batches)) {
           const storedToken = localStorage.getItem("sirkula.token") || "";
           const storedActorId = localStorage.getItem("sirkula.actorId") || parsed.activeActorId;
           const storedRole = localStorage.getItem("sirkula.role") || parsed.activeRole;
@@ -170,7 +172,7 @@ function loadInitialState() {
             ...parsed,
             activeActorId: storedActorId,
             activeRole: storedRole,
-            actors: initial.actors
+            actors: liveApi && parsed.profile?.id === storedActorId ? [parsed.profile, ...initial.actors.filter(a => a.id !== storedActorId)] : initial.actors
           };
         }
       }
@@ -192,6 +194,7 @@ function stripLargeImageForStorage(value) {
 function buildStorageSnapshot(limit = 40) {
   return {
     version: state.version,
+    profile: liveApi ? state.actors.find(a => a.id === state.activeActorId) : undefined,
     activeActorId: state.activeActorId,
     activeRole: state.activeRole,
     batches: (state.batches || []).slice(0, limit).map((b) => ({
@@ -286,7 +289,8 @@ export function setSession(actorId, role, skipTokenRequest = false) {
     return true;
   });
 
-  if (skipTokenRequest) {
+  if (liveApi) return success;
+  if (demoMode || skipTokenRequest) {
     setApiSession("", actor.id, targetRole);
     return success;
   }
@@ -341,7 +345,7 @@ export async function registerAccount(formData) {
   }
 
   // Check local collision first
-  const registered = loadRegisteredUsers();
+  const registered = liveApi ? [] : loadRegisteredUsers();
   if (registered.some((u) => u.email.toLowerCase() === email) || state.actors.some((a) => a.email?.toLowerCase() === email)) {
     return { success: false, message: "Email sudah terdaftar. Silakan masuk." };
   }
@@ -355,10 +359,10 @@ export async function registerAccount(formData) {
   let accessToken = "";
 
   // Call backend registration first so DB UUID & JWT token are authoritative
-  if (typeof fetch === "function") {
+  if (!demoMode && typeof fetch === "function") {
     try {
       const res = await api.register({
-        id: actorId,
+        password,
         name: displayName,
         role: activeRole,
         phone_whatsapp: phone,
@@ -378,6 +382,7 @@ export async function registerAccount(formData) {
       if (err?.status === 409) {
         return { success: false, message: err.data?.message || "Email atau nomor WhatsApp sudah terdaftar. Silakan masuk." };
       }
+      if (liveApi) return {success:false, message:err.data?.message || "Pendaftaran gagal. Silakan coba lagi."};
       console.warn("Backend register error (local fallback active):", err.message);
     }
   }
@@ -398,7 +403,7 @@ export async function registerAccount(formData) {
     longitude: 107.6080
   };
 
-  saveRegisteredUser(newUser);
+  if (!liveApi) saveRegisteredUser(newUser);
 
   const { password: _p, ...actorWithoutPass } = newUser;
   update((next) => {
@@ -435,9 +440,9 @@ export async function loginAccount(email, password) {
   }
 
   // 1. Primary: Direct PostgreSQL Backend Login (Single Source of Truth)
-  if (typeof fetch === 'function') {
+  if (!demoMode && typeof fetch === 'function') {
     try {
-      const res = await api.login({ identifier: trimmedEmail, password: trimmedPass });
+      const res = await api.login({ identifier: trimmedEmail, password });
       if (res && res.actor) {
         const backendActor = {
           id: res.actor.id,
@@ -474,15 +479,17 @@ export async function loginAccount(email, password) {
       if (err.data?.message) {
         return { success: false, message: err.data.message };
       }
+      if (liveApi) return {success:false,message:'Login gagal. Periksa email dan password atau coba lagi.'};
       console.warn('Backend auth failed, trying offline fallback:', err.message);
     }
   }
 
+  if (liveApi) return {success:false,message:"Server tidak merespons."};
   // 2. Offline fallback: local registered users or seed actors
   const registered = loadRegisteredUsers();
   const user = registered.find((u) => u.email.toLowerCase() === trimmedEmail);
   if (user) {
-    if (user.password !== trimmedPass && trimmedPass !== 'password123' && trimmedPass !== 'Sirkula2026!' && trimmedPass !== 'demo123') {
+    if (user.password !== password) {
       return { success: false, message: 'Password yang Anda masukkan salah.' };
     }
     const { password: _p, ...actorWithoutPass } = user;
@@ -494,7 +501,10 @@ export async function loginAccount(email, password) {
     return { success: ok, role, actor: actorWithoutPass };
   }
 
-  const actor = state.actors.find((a) => a.email.toLowerCase() === trimmedEmail);
+  const actor = demoActors.find((a) => a.email?.toLowerCase() === trimmedEmail);
+  if (actor && ![DEMO_PASSWORD, "Sirkula2026!"].includes(password)) {
+    return { success: false, message: "Password yang Anda masukkan salah." };
+  }
   if (actor) {
     const role = actor.roles[0];
     const ok = setSession(actor.id, role);
@@ -526,6 +536,7 @@ export function logoutDemo() {
 }
 
 export async function syncBackendData() {
+  if (demoMode) return;
   const actor = getCurrentActor();
   const lat = actor?.latitude || -6.8863;
   const lng = actor?.longitude || 107.6080;
@@ -535,7 +546,7 @@ export async function syncBackendData() {
     const actorsRes = await api.getActors();
     if (actorsRes && Array.isArray(actorsRes.actors) && actorsRes.actors.length) {
       update((next) => {
-        next.actors = actorsRes.actors.map((a) => ({
+        next.actors = actorsRes.actors.map((a) => a.id === actor?.id ? actor : ({
           id: a.id,
           name: a.name,
           businessName: a.name,
@@ -561,7 +572,16 @@ export async function syncBackendData() {
     const nearbyRes = await api.getNearbyBatches({ latitude: lat, longitude: lng, radius_m: 50000 });
     if (nearbyRes && Array.isArray(nearbyRes.batches)) {
       update((next) => {
-        next.batches = nearbyRes.batches.map(normalizeBatch);
+        // Reuse only image analysis for byte-identical photos, never timing or ownership.
+        const reviews = new Map();
+        for (const batch of nearbyRes.batches) {
+          if (batch.photo_review && batch.image_url?.startsWith("data:image/")) reviews.set(batch.image_url, batch.photo_review);
+        }
+        next.batches = nearbyRes.batches.map(batch => {
+          const item = normalizeBatch(batch);
+          const review = item.needsReview && reviews.get(batch.image_url);
+          return review ? normalizeBatch({ ...batch, photo_review: review }) : item;
+        });
         if (isSocketConnected()) next.wsConnected = true;
         return true;
       });

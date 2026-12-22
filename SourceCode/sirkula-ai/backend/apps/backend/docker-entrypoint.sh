@@ -15,10 +15,10 @@ until node --input-type=module -e "
 done
 
 echo "[docker-entrypoint] Running database migrations..."
-node packages/database/dist/migrate.js || true
+node packages/database/dist/migrate.js
 
 echo "[docker-entrypoint] Running database seeder (11 Bandung actors)..."
-node packages/database/dist/seed.js || true
+node packages/database/dist/seed.js
 
 echo "[docker-entrypoint] Starting Sirkula NestJS Backend..."
 exec node apps/backend/dist/main.js

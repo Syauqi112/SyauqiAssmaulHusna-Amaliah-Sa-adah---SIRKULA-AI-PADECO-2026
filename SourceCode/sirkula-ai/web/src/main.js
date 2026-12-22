@@ -6,7 +6,7 @@ import {
   registerAccount, registerDemo, resetDemo, setActiveRole, setSession, setTierReview,
   simulateTransition, simulateTransitionLive, syncBackendData, updateBatch, updateProfile, updateProfileLive, updateSimulationTemperature, updateSimulationTemperatureLive
 } from "./store.js";
-import { getApiSession } from "./api.js";
+import { api, getApiSession } from "./api.js";
 import { initSocket } from "./socket.js";
 import { analyzeFoodPhoto, validatePhoto } from "./services.js";
 import { render } from "./views.js";
@@ -329,9 +329,25 @@ async function startDemo(email) {
   navigate(actor.roles.length > 1 ? "/select-role" : "/dashboard");
 }
 
+async function reviewPhoto(button) {
+  button.disabled = true;
+  button.textContent = "Menganalisis foto...";
+  try {
+    await api.reviewPhoto(button.dataset.id);
+    await syncBackendData();
+    toast("Analisis foto selesai.", "success");
+  } catch (error) {
+    toast(error.message || "Analisis gagal. Silakan coba lagi.", "error");
+  } finally {
+    button.disabled = false;
+    button.textContent = "Analisis ulang foto";
+  }
+}
+
 function handleAction(actionButton) {
   const action = actionButton.dataset.action;
   const id = actionButton.dataset.id;
+  if (action === "review-photo") return reviewPhoto(actionButton);
   if (action === "demo-login") startDemo(actionButton.dataset.email);
   if (action === "go-login") navigate("/login");
   if (action === "close-dialog") dialog.close();
@@ -696,7 +712,10 @@ dialog.addEventListener("close", () => {
   stopQrScanner();
 });
 window.addEventListener("popstate", renderApp);
-window.addEventListener("sirkula:statechange", renderApp);
+window.addEventListener("sirkula:statechange", () => {
+  if (!getState().activeRole && ["/login", "/register"].includes(getRoute().name)) return;
+  renderApp();
+});
 
 document.addEventListener("click", (event) => {
   const link = event.target.closest("a");
@@ -709,7 +728,7 @@ document.addEventListener("click", (event) => {
 });
 
 const session = getApiSession();
-if (session?.token || session?.actorId) {
+if (session?.token) {
   initSocket(session.token, session.role);
 }
 
