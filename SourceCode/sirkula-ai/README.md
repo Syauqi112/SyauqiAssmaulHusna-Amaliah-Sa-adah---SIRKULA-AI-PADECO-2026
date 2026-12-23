@@ -121,7 +121,7 @@ Untuk berhenti, tekan **Ctrl+C** di terminal Expo. Dari folder `sirkula-ai`, jal
 
 ## 2. Akun demo
 
-Gunakan `password123` sebagai kata sandi contoh untuk pengujian lokal. Akun berikut berasal dari [data awal proyek](backend/packages/database/src/seed.ts).
+Gunakan `demo123` sebagai kata sandi contoh untuk pengujian lokal. Akun berikut berasal dari [data awal proyek](backend/packages/database/src/seed.ts).
 
 | Peran (Role) | Entitas / Nama | Email Akun | Radius / Wilayah |
 |---|---|---|---|
